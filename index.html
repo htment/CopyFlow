@@ -1,0 +1,229 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>CopyFlow 1.8 · Копирование</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5f8;color:#182e42;font:14px system-ui,sans-serif;display:grid;grid-template-columns:244px minmax(0,1fr);min-height:100vh}
+aside{background:#10283b;color:#fff;padding:28px 16px}header,.line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{font-size:23px;font-weight:700;margin:0 6px 36px}header b{background:#45d9bd;color:#132f40;padding:2px 8px;border-radius:10px}
+button,input,select{font:inherit;color:inherit;border:1px solid #d5dfe6;background:white;border-radius:8px;padding:9px 12px;min-width:0}
+button,select{cursor:pointer}button{font-weight:600}button:hover{filter:brightness(.94)}button:disabled{opacity:.45;cursor:default}
+aside button{width:100%;text-align:left;background:#ffffff0b;border-color:#ffffff21;margin:3px 0;overflow-wrap:anywhere;padding:13px}aside button.selected{background:#224958;border-color:#4dd6bc}aside small{display:block;color:#a2c5d4;margin-top:5px}
+main{padding:30px clamp(16px,3vw,54px);width:100%;max-width:1500px;margin:auto;margin-top:0;min-width:0}
+h1{font-size:26px;letter-spacing:-.7px;margin:0;overflow-wrap:anywhere}h2{font-size:17px;margin:0}
+section,dialog{background:white;border:1px solid #dce5ec;border-radius:14px;padding:20px;margin:17px 0;box-shadow:0 3px 7px #15324404}
+dialog{margin:auto;width:min(790px,94vw);color:inherit}dialog::backdrop{background:#10283b77}
+.primary{background:#087968;color:white;border-color:#087968}.new{color:#50dfc4;margin-bottom:20px;text-align:center}
+.grow{flex:1;min-width:0}.muted,label,summary{color:#536a7e;font-size:13px}label{display:block;margin:12px 0 5px}input{width:100%;color:#132f40}
+fieldset{padding:0;border:0;margin:0;min-width:0}fieldset:disabled{opacity:.7}.opts{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.opts input{margin-top:6px}
+input[type=checkbox]{width:auto;accent-color:#087968}summary{cursor:pointer}#status{background:#ddf5ef;color:#086756;border-radius:14px;padding:5px 12px}
+progress{appearance:none;border:0;border-radius:10px;width:100%;height:9px;background:#e6edf2;overflow:hidden}progress::-webkit-progress-bar{background:#e6edf2}progress::-webkit-progress-value{background:#12aa90}progress::-moz-progress-bar{background:#12aa90}
+#overall{height:13px;margin:15px 0}#percent{font-size:26px;font-weight:700;color:#087968}
+table{width:100%;border-collapse:collapse;table-layout:fixed;margin:14px 0;font-size:13px}td,th{text-align:left;padding:11px 6px;border-bottom:1px solid #e6edf2;overflow-wrap:anywhere}th{color:#657c90;font-weight:500}
+td small{display:block;color:#5e7386}.red,#error{color:#ac3434}#error:empty{display:none}#error{padding:10px;background:#ffeded}
+#entries{height:40vh;overflow:auto;margin:14px 0}#entries button{display:block;text-align:left;width:100%;border:0;font-weight:400;overflow-wrap:anywhere}#entries button:hover{background:#ebf7f6}
+#logs{white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;font:13px/1.7 monospace}
+@media(max-width:850px){body{display:block}aside{padding:12px}header{margin-bottom:10px}aside button{width:auto;margin:4px}#jobs{display:inline}.opts{grid-template-columns:1fr 1fr}section{padding:12px}main{padding:16px}}
+</style>
+<aside><header><b>⇉</b> CopyFlow 1.8</header><p id="platform" style="color:#a2c5d4;margin:-20px 6px 16px">Проверка версии…</p><button class="new" onclick="choose('')">＋ Новое задание</button><div id="jobs"></div></aside>
+<main>
+<div class="line"><h1 class="grow" id="title">Новое задание</h1><span id="status">Настройка</span></div>
+<div class="line" style="margin-top:10px"><span id="last" class="muted grow">Подключение к локальному процессу…</span><button id="retry" hidden onclick="refresh()">Обновить сейчас</button></div>
+<div id="connection" role="status" hidden style="background:#fff1cf;color:#784900;padding:12px;border-radius:8px;margin-top:8px"></div>
+<p id="error"></p>
+<section><details id="settings" open><summary>Параметры задания</summary>
+<fieldset id="fields"><label for="name">Название</label><input id="name" placeholder="Например, Архив фотографий">
+<label for="src">Источник · файл или содержимое папки</label><div class="line"><input class="grow" id="src" placeholder="Полный путь"><button onclick="picker('src')">Обзор…</button></div>
+<label for="dst">Папка назначения</label><div class="line"><input class="grow" id="dst" placeholder="Полный путь"><button onclick="picker('dst')">Обзор…</button></div>
+<p><button id="probe" type="button" onclick="probeFolder()">Проверить скорость папки</button></p><pre id="probeLog" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre><div id="engine" hidden><label><input type="checkbox" id="fast"> <b id="fastlabel">Быстрый режим</b></label><label><input type="checkbox" id="direct"> Прямая запись CopyFlow · порции по 256 КиБ</label><p id="fastnote" class="muted"></p></div>
+<div class="opts"><label>Потоки<input type="number" id="threads" min="1" max="32"></label><label>Буфер, МиБ<input type="number" id="block" min="1" max="32"></label><label>Кэш, блоков на поток<input type="number" id="ahead" min="0" max="16"></label><label>Повторы при сбое<input type="number" id="tries" min="0" max="100"></label></div>
+<div class="line"><label><input type="checkbox" id="cache"> Кэш проверенных файлов</label><label><input type="checkbox" id="replace"> Заменять отличающиеся файлы</label></div>
+<div class="line"><label><input id="large" type="checkbox"> При наличии файлов от 1 ГиБ начать с крупных и ограничить параллельность двумя файлами</label><button type="button" onclick="preset()">Профиль для VMDK по сети</button><button type="button" onclick="directMode()">Прямая запись по сети</button></div>
+<p class="muted" id="memory"></p>
+<div class="line"><button onclick="save()">Сохранить</button><span class="grow"></span><button class="red" id="del" onclick="removeJob()">Удалить задание</button></div>
+</fieldset></details>
+</section>
+<section><div class="line"><h2 class="grow">Общий прогресс</h2><button id="pause" onclick="act('pause')">Пауза</button><button class="primary" id="start" onclick="startJob()">Сохранить и запустить</button></div>
+<progress id="overall" max="100" value="0"></progress>
+<div class="line"><span id="percent">0%</span><span class="grow" id="volume"></span><strong id="speed"></strong></div>
+<div id="stats" class="muted"></div></section>
+<section><div class="line"><h2 class="grow">Файлы</h2><select id="mode" onchange="page=0;refresh()"><option value="all">Все файлы</option><option value="active">В работе</option><option value="errors">Ошибки</option></select></div>
+<table><thead><tr><th style="width:38%">Путь</th><th style="width:35%">Прогресс</th><th>Состояние</th></tr></thead><tbody id="rows"></tbody></table>
+<div class="line"><span class="muted grow" id="pages"></span><button id="prev" onclick="page--;refresh()">←</button><button id="next" onclick="page++;refresh()">→</button></div></section>
+<section><details open><summary>Журнал · последние 100 событий</summary><div id="logs"></div></details></section>
+</main>
+<dialog id="mismatch" oncancel="event.preventDefault()"><h2>Запущена другая версия CopyFlow</h2><p>Закройте эту вкладку и откройте страницу новой версии.</p><p>Запустите версию 1.8 из новой папки и используйте открывшуюся вкладку. Если версия 1.8 уже ожидает запуска, она откроется автоматически.</p></dialog>
+<dialog id="dialog"><div class="line"><h2 class="grow" id="caption"></h2><button onclick="$('dialog').close()">Закрыть</button></div><p class="line"><button onclick="browse('')">Домой</button><button onclick="browse('@network')">Сеть</button><button id="login" hidden onclick="signIn()">Войти</button><span class="muted" id="hint"></span></p><p class="line"><button onclick="browse(parentPath)">↑</button><input class="grow" id="location" oninput="$('pick').disabled=true;requestId++"  onkeydown="if(event.key==='Enter')browse(this.value)"><button onclick="browse($('location').value)">Перейти</button></p><div id="entries"></div><button class="primary" id="pick" onclick="accept(current)">Выбрать эту папку</button></dialog>
+<script>
+const UI_VERSION="1.8"
+const $=id=>document.getElementById(id),defaults={name:'',src:'',dst:'',threads:4,block:2,ahead:2,tries:5,fast:false,direct:false,large:true,cache:true,replace:false}
+let engineName='',id='',jobs=[],dirty=false,page=0,target,current,parentPath
+const token=location.hash.slice(1)||sessionStorage.copyflow
+sessionStorage.copyflow=token
+history.replaceState(null,'','/')
+async function api(action,data={},signal){
+ let r=await fetch('/',{signal,method:'POST',headers:{'X-Key':token},body:JSON.stringify({action,id,...data})})
+ if(!r.ok)throw Object.assign(Error('HTTP '+r.status),{status:r.status})
+ let v=await r.json();if(v.error)throw Error(v.error);return v
+}
+window.onunhandledrejection=e=>{$('error').textContent=e.reason.message}
+function config(){let c={};for(let [k,v] of Object.entries(defaults))c[k]=typeof v==='boolean'?$(k).checked:typeof v==='number'?Number($(k).value):$(k).value;return c}
+async function probeFolder(){
+ const path=$('dst').value
+ if(!path||!confirm('Создать и удалить тестовый файл 1 МиБ во временной папке ОС и в '+path+'?'))return
+ $('probe').disabled=true
+ $('probeLog').textContent='Проверка двух папок, до 45 секунд на каждую…'
+ try{const result=await api('probe',{path});$('probeLog').textContent=path+'\n'+result.report}
+ catch(e){$('probeLog').textContent=e.message}
+ finally{$('probe').disabled=false}
+}
+function directMode(){
+ $('fast').checked=true;$('direct').checked=true;$('block').value=1;$('threads').value=1;$('ahead').value=1;$('large').checked=true;dirty=true;memory()
+}
+function preset(){
+ $('direct').checked=false
+ $('fast').checked=!$('engine').hidden
+ $('threads').value=$('fast').checked?1:2;$('block').value=4;$('ahead').value=2;$('large').checked=true
+ dirty=true;memory()
+}
+function memory(){let c=config()
+ $('direct').disabled=!c.fast
+ const native=c.direct||engineName==='CopyFlow Fast'
+ $('fastnote').textContent=!c.fast?'Итоговая проверка SHA-256.':native?'Докачка своего .part. Без итогового SHA-256. Части Robocopy и rsync остаются отдельно.':'Без SHA-256. Пропуск по размеру и дате. Собственная докачка '+engineName+'. Старый .part сохранится.'
+ for(let k of ['block','ahead','cache'])$(k).disabled=c.fast&&!native
+ if(c.fast&&!native){$('memory').textContent=engineName+' сам управляет буфером. Скорость и прогресс приблизительные.';return}
+ $('memory').textContent='Буферы и предварительное чтение до '+c.threads*c.block*(3+c.ahead)+' МиБ. При нулевом кэше предварительное чтение отключено.'}
+$('fields').oninput=()=>{dirty=true;memory()}
+function choose(key){
+ initialized=true
+ if(dirty&&!confirm('Отменить несохранённые изменения?'))return
+ id=key;page=0;dirty=false;$('error').textContent=''
+ let c=jobs.find(x=>x.config.id===id)?.config||defaults
+ for(let [k,v] of Object.entries(defaults))$(k)[typeof v==='boolean'?'checked':'value']=c[k]??v
+ if(!key&&!$('engine').hidden)$('fast').checked=true
+ $('mode').value='all';$('settings').open=!key;memory();refresh()
+}
+async function save(){
+ $('error').textContent=''
+ let r=await api('save',{config:config()});id=r.id;dirty=false;await refresh()
+}
+async function startJob(){
+ if($('replace').checked&&!confirm('Заменять отличающиеся файлы в папке '+$('dst').value+'?'))return
+ await save();await act('start');$('settings').open=false
+}
+async function act(action){await api(action);await refresh()}
+async function removeJob(){if(confirm('Удалить настройки задания? Файлы и недокачанные части останутся на диске.')){await api('delete');dirty=false;choose('')}}
+function el(tag,txt){let e=document.createElement(tag);e.textContent=txt;return e}
+function fmt(n){let i=0;while(n>=1024&&i<5){n/=1024;i++}return n.toFixed(i?1:0)+' '+['Б','КиБ','МиБ','ГиБ','ТиБ','ПиБ'][i]}
+let pending=false,again=false,timer,failures=0,initialized=false,blocked=false
+function linkState(ok,reason=''){
+ const box=$('connection')
+ if(ok){
+   failures=0
+   box.hidden=true
+   box.textContent=''
+   $('retry').hidden=true
+   $('last').textContent='Локальный процесс на связи · обновлено '+new Date().toLocaleTimeString('ru-RU')
+   return
+ }
+ failures++
+ $('retry').hidden=false
+ $('last').textContent=$('last').textContent.replace('Локальный процесс на связи','Последние данные').replace('Подключение к локальному процессу…','Ожидание ответа…')
+ if(reason.status===403 || failures>=3){
+   box.hidden=false
+   box.textContent=reason.status===403?'Вкладка не авторизована. Откройте CopyFlow через файл запуска.':
+    'Нет свежих данных от локального процесса. Проверяю связь автоматически. Попытка '+failures+
+    ' · '+(reason.name==='AbortError'?'ответ дольше 8 с':reason.message)+'. Ход копирования можно проверить в консоли.'
+ }
+}
+async function refresh(){
+ if(blocked)return
+ clearTimeout(timer)
+ if(pending){again=true;return}
+ pending=true
+ const controller=new AbortController()
+ const timeout=setTimeout(()=>controller.abort(),8000)
+ const key=id, requestedPage=page, mode=$('mode').value
+ try{
+   let r
+   try{r=await api('state',{page,mode},controller.signal)}
+   catch(e){linkState(false,e);return}
+   linkState(true)
+   if(key!==id||requestedPage!==page||mode!==$('mode').value){again=true;return}
+   renderState(r)
+   if(!initialized&&!blocked){
+     initialized=true
+     if(!dirty&&!id)choose(jobs.find(x=>x.busy)?.config.id||jobs[0]?.config.id||'')
+   }
+ }catch(e){
+   $('error').textContent='Ошибка отображения данных: '+e.message
+   console.error(e)
+ }finally{
+   clearTimeout(timeout)
+   pending=false
+   const delay=again?0:failures?Math.min(5000,1000*failures):1000
+   again=false
+   if(!blocked)timer=setTimeout(refresh,delay)
+ }
+}
+function renderState(r){
+ if(r.version!==UI_VERSION || typeof r.windows!=='boolean'){
+   blocked=true
+   document.querySelector('main').inert=true
+   document.querySelector('aside').inert=true
+   if($('dialog').open)$('dialog').close()
+   if(!$('mismatch').open)$('mismatch').showModal()
+   return
+ }
+ $('platform').textContent='Сервер '+r.version+' · '+(r.windows?'Windows':'Linux')
+ jobs=r.jobs
+ engineName=r.engine
+ $('engine').hidden=false
+ $('fastlabel').textContent='Быстрый режим · '+($('direct').checked?'CopyFlow Fast':engineName)
+ $('login').hidden=!r.windows
+ $('hint').textContent=r.windows?'SMB · \\\\сервер или \\\\сервер\\папка':'SMB, NFS и SSHFS · подключённые папки'
+ let j=jobs.find(x=>x.config.id===id),d=r.detail||{total:0,done:0,count:0,finished:0,errors:0,speed:0,resumed:0,rows:[],logs:[],length:0}
+ let signature=JSON.stringify([id,jobs])
+ if($('jobs').signature!==signature){
+ $('jobs').signature=signature;$('jobs').replaceChildren(...jobs.map(x=>{let b=el('button',x.config.name);b.append(el('small',(x.busy?'●  ':'')+x.status));b.onclick=()=>choose(x.config.id);if(x===j)b.className='selected';return b}))}
+ $('title').textContent=j?.config.name||'Новое задание';$('status').textContent=j?(j.config.fast?(j.config.direct?'CopyFlow Fast':engineName)+' · ':'')+j.status:'Настройка'
+ $('fields').disabled=$('start').disabled=!!j?.busy;$('del').hidden=!j;$('pause').disabled=!j?.busy
+ $('start').textContent=j?.busy?'Запущено':!j||dirty?'Сохранить и запустить':j.status==='Пауза'?'Продолжить':'Запустить'
+ let pct=d.total?100*d.done/d.total:j?.status==='Завершено'?100:0
+ $('overall').value=pct;$('percent').textContent=pct.toFixed(3)+'%';$('volume').textContent=fmt(d.done)+' из '+fmt(d.total)
+ $('speed').textContent=(j?.config.fast&&!j.config.direct&&engineName!=='CopyFlow Fast'?'≈ ':'')+fmt(d.speed)+'/с'
+ $('stats').textContent='Готово '+d.finished+' из '+d.count+'   ·   Ошибок '+d.errors+(j?.busy&&d.workers?'   ·   Потоков '+d.workers:'')+'   ·   Восстановлено '+fmt(d.resumed)
+ $('rows').replaceChildren(...d.rows.map(f=>{
+ let tr=el('tr',''),bar=el('progress',''),cell=el('td','')
+ const verifying=f.state==='Проверка копии',pos=verifying?f.verified:f.pos
+ bar.value=f.size?pos/f.size:f.end&&!f.error?1:0
+ cell.append(bar,el('small',(bar.value*100).toFixed(3)+'% · '+fmt(pos)+' / '+fmt(f.size)))
+ if(f.writeIO!==undefined)cell.append(el('small','Процесс · чтение '+fmt(f.readIO)+' · запись '+fmt(f.writeIO)))
+ tr.append(el('td',f.name),cell,el('td',f.error||((f.op||f.state)+(f.wait>=5?' · ожидание '+f.wait+' с':''))));if(f.error)tr.className='red';return tr}))
+ $('pages').textContent=d.length?(page*100+1)+'–'+Math.min(d.length,(page+1)*100)+' из '+d.length:'Нет файлов'
+ $('prev').disabled=!page;$('next').disabled=(page+1)*100>=d.length
+ if(page&&page*100>=d.length)page=0
+ $('logs').textContent=d.logs.join('\n')
+}
+function picker(k){target=k;$('caption').textContent=k==='src'?'Выберите файл или папку':'Выберите папку';$('dialog').showModal();browse($(k).value)}
+function accept(p){$(target).value=p;dirty=true;$('dialog').close()}
+let requestId=0
+async function signIn(){
+ const path=$('location').value, n=++requestId
+ $('entries').textContent='Завершите вход в системном окне Windows…'
+ $('pick').disabled=true
+ try{await api('login',{path});if(n===requestId)browse(path)}
+ catch(e){if(n===requestId)$('entries').textContent=e.message}
+}
+async function browse(path){
+ let n=++requestId
+ $('entries').textContent='Чтение…';$('pick').disabled=true;$('location').value=path.startsWith('@')?'':path
+ try{
+ let v=await api('browse',{path});if(n!==requestId)return;current=v.path;parentPath=v.parent;$('location').value=current;$('pick').disabled=!current||v.selectable===false
+ $('entries').replaceChildren(...v.entries.filter(x=>x[1]||target==='src').map(([name,dir,full])=>{
+ let b=el('button',(dir?'📁  ':'📄  ')+name),p=full||current+(current&&!current.endsWith(v.sep)?v.sep:'')+name
+ b.onclick=()=>dir?browse(p):accept(p);return b}))
+ if(v.note)$('entries').prepend(el('p',v.note))
+ }catch(e){if(n!==requestId)return;$('entries').textContent=e.message;parentPath=''}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})
+window.addEventListener('online',()=>refresh())
+refresh()
+</script></html>
